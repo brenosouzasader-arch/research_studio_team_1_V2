@@ -118,13 +118,16 @@ Month shares of homes, Jan to Dec, %: Barcelona 9.8, 8.2, 8.8, 6.7, 6.9, 8.9, 9.
 
 Barcelona kWh in 2025 (Dec filled): homes 2,226,744,196, non-homes 3,915,761,125 (city). Days replaced or filled: homes 58 (31 December + 27 single days, incl. 7-20 Aug and the 28 Apr blackout), non-homes 37 (31 December + 6). December = December 2024 x 1.133 (homes) and x 1.027 (non-homes), the Nov 2025 / Nov 2024 change. The Poblenou run (08005 + 08018) gives almost the same band shares (homes 16.4 / 25.9 / 29.8 / 28.0).
 
-Before / after for the profiles used by CEP9, compared with Sindhuja's `datasets/synthetic/cep9_goiener/hourly_typology_templates.csv` (made from our old `imp-in` tables, 1-2 h clock shift, no Barcelona fit):
+Before / after for the profiles used by CEP9, compared with Sindhuja's `datasets/synthetic/cep9_goiener/hourly_typology_templates.csv` (made from our old `imp-in` tables, 1-2 h clock shift, no Barcelona fit). Share of the year per band 00-06 / 06-12 / 12-18 / 18-24, city run after leaving out empty and night-only meters (`examples/pseudo_demand_bcn_2025/profiles_per_1kwh_year.csv`):
 
-| Profile | Bands 00-06/06-12/12-18/18-24, Sindhuja's (old) | Bands, new | January / July share, old | January / July share, new |
-|---|---|---|---|---|
-| Household | 22.8 / 18.3 / 29.3 / 29.5 | 14.8 / 24.8 / 31.4 / 29.1 | 10.0 / 7.0 | 9.0 / 10.1 |
-| Education | 15.9 / 21.7 / 36.4 / 26.0 | 12.7 / 27.9 / 33.9 / 25.4 | 14.0 / 3.7 | 10.5 / 6.5 |
-| Office | 18.3 / 21.0 / 34.5 / 26.2 | 15.7 / 28.9 / 31.4 / 23.9 | 11.5 / 6.9 | 8.8 / 10.0 |
+| Profile | Sindhuja's (old) | New | Highest hour / average hour, new |
+|---|---|---|---|
+| Household | 22.8 / 18.3 / 29.3 / 29.5 | 15.0 / 24.8 / 31.1 / 29.0 | 2.6 |
+| Education | 15.9 / 21.7 / 36.4 / 26.0 | 16.9 / 27.4 / 31.1 / 24.6 | 4.1 |
+| Office | 18.3 / 21.0 / 34.5 / 26.2 | 16.4 / 26.7 / 32.7 / 24.2 | 3.0 |
+| Hospitality | - | 20.3 / 21.6 / 27.6 / 30.4 | 3.2 |
+
+Members used: 463 (public administration only 23 usable of 30). Left out, by reason: `report.json` → `members_left_out`. CEP9 base-case peaks (`cep9_size_cases_hourly_kwh.csv`): each school 51.4 kWh (16 Jan 11:00), Can Felipa 28.8 kWh (30 Jan 19:00), fire station 59.2 kWh (17 Dec 11:00, a filled December day), 30 homes 24.6 kWh (30 Jun 14:00). Before leaving out nearly empty meters, Can Felipa's peak was 103.7 kWh from one meter with 0.05 kWh a year.
 
 Note: a type's profile is the mean of its members, each scaled to 1 kWh a year (a typical member), so its band split can differ a little from the group's kWh-weighted split above.
 
