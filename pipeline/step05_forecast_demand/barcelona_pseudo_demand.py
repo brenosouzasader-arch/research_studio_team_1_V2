@@ -81,7 +81,8 @@ BAD_LOW, BAD_HIGH, WINDOW_DAYS = 0.70, 1.40, 28
 # ASSUMPTION: smooth factors are kept between these limits; outside them we fall back to one
 # flat factor per band (exact, but with a small step at 06, 12, 18 h).
 FACTOR_MIN, FACTOR_MAX = 0.2, 5.0
-DEFAULT_PER_TYPE = {"household": 200}   # every other type: --members-per-type
+DEFAULT_PER_TYPE = {"household": 200}
+POST_COVID_FROM = "2021-06-01"   # GoiEner imp-in ends 30 May 2021; imp-post is after   # every other type: --members-per-type
 
 
 # ---------------------------------------------------------------- 1. Barcelona targets
@@ -373,6 +374,10 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     print("3/5 moving them onto the calendar", flush=True)
     raw_m, info = build_members(cands, files, caps, per_type, days, types)
 
+    old = info[pd.to_datetime(info.source_last_day) < pd.Timestamp(POST_COVID_FROM)]
+    if len(old):
+        print(f"WARNING: {len(old)} of {len(info)} members end before {POST_COVID_FROM} (COVID or earlier data). "
+              "Use the imp-post files for habits closest to 2025.")
     print("4/5 fitting each day to Barcelona", flush=True)
     adj = raw_m.copy()
     report = {"year": year, "postal_codes": postal or "all (city)", "members": len(info),
@@ -439,8 +444,9 @@ def print_summary(rep):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--metadata", required=True)
-    ap.add_argument("--series-dir", required=True, help="folder with the GoiEner imp-post (or imp-pre / imp-in) csv files")
+    ap.add_argument("--metadata", default="data/goiener/metadata.csv")
+    ap.add_argument("--series-dir", default="data/goiener/imp-post",
+                    help="folder with the GoiEner csv files; default imp-post (after COVID, the most recent set)")
     ap.add_argument("--out", default="data/pseudo_demand_bcn_2025")
     ap.add_argument("--year", type=int, default=2025)
     ap.add_argument("--postal", nargs="+", help="Barcelona postal codes; default the whole city")

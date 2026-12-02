@@ -24,7 +24,7 @@ It needs the GoiEner data (download steps are in the script's header). The scrip
 | `barcelona_pseudo_demand.py` | **New (2 Dec 2026).** A year of hourly kWh for a few hundred "pseudo" members: real GoiEner meters moved onto the 2025 calendar and reshaped so that homes and non-homes together follow Barcelona's real 2025 use day by day and per 6-hour band. See "Barcelona pseudo demand" below | Statistics from real data |
 
 ```
-python -m step05_forecast_demand.barcelona_pseudo_demand --metadata data\goiener\metadata.csv --series-dir data\goiener\imp-post --out data\pseudo_demand_bcn_2025
+python -m step05_forecast_demand.barcelona_pseudo_demand --out data\pseudo_demand_bcn_2025
 ```
 
 ### Datasets we looked at (read 15 Nov 2026)
@@ -98,6 +98,7 @@ So: (1) we join Serveis + Indústria + No especificat into one "non-homes" group
 2. **Members.** For each building type (CNAE groups as in `train_profile_model.py`), a random sample (seed 0): 200 households and 30 of each other type by default. Supply points with any self-consumption code are left out (ASSUMPTION: they have their own solar, so their meter shows only what is left after it). Each member uses the **latest 365 complete days** of its file.
 3. **Calendar.** Each 2025 day gets a source day of the same month and the same day type, in order (the 1st working day of March gets the 1st working day of March, and so on). In the source year only Spain's fixed national holidays count as holidays (ASSUMPTION: regional ones differ by province).
 4. **Fit.** For each day and group we solve one smooth factor curve over the 24 hours (4 values at 03:00, 09:00, 15:00, 21:00, straight lines between them) so that the group's kWh in each 6-hour band equals Barcelona's, after scaling Barcelona's year down to the group's own yearly kWh. If the curve would go below 0.2 or above 5, that day uses one flat factor per band instead (exact, but with a small step at 06, 12 and 18 h). The **same curve multiplies every member** of the group, so each member keeps its own character (a school stays a school), while the group as a whole follows Barcelona. ASSUMPTION: the mix of building types in our sample stands in for Barcelona's unknown mix.
+Default input is `data\goiener\imp-post` (the most recent, post-COVID set). If any member's data ends before 1 June 2021 the script prints a WARNING.
 5. **Size.** Each member keeps about its own yearly kWh (the fit spreads it differently over the year). The file `barcelona_area_hourly_kwh.csv` scales the group sums to Barcelona's real kWh.
 
 ### Output files (in `--out`)
@@ -130,7 +131,7 @@ So: (1) we join Serveis + Indústria + No especificat into one "non-homes" group
 Invoke-WebRequest -Uri "https://zenodo.org/records/7362094/files/imp-post.tzst?download=1" -OutFile "data\goiener\imp-post.tzst"
 mkdir data\goiener\imp-post
 tar -xf data\goiener\imp-post.tzst -C data\goiener\imp-post
-python -m step05_forecast_demand.barcelona_pseudo_demand --metadata data\goiener\metadata.csv --series-dir data\goiener\imp-post --out data\pseudo_demand_bcn_2025
+python -m step05_forecast_demand.barcelona_pseudo_demand --out data\pseudo_demand_bcn_2025
 ```
 
 Poblenou-only version (weaker, see the coverage problem above):
