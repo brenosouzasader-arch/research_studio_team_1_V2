@@ -130,9 +130,9 @@ def read_bcn_csv(text, postal=None):
 
 def day_type(d, holidays):
     d = pd.Timestamp(d)
-    if d.strftime("%Y-%m-%d") in holidays or d.dayofweek == 6:
+    if d.strftime("%Y-%m-%d") in holidays or d.weekday() == 6:
         return "sunday_holiday"
-    return "saturday" if d.dayofweek == 5 else "workday"
+    return "saturday" if d.weekday() == 5 else "workday"
 
 
 def clean_targets(raw, year, prev_raw=None):
@@ -238,9 +238,9 @@ def last_year_days(s):
 
 def source_day_type(d):
     d = pd.Timestamp(d)
-    if d.strftime("%m-%d") in NATIONAL_FIXED or d.dayofweek == 6:
+    if d.strftime("%m-%d") in NATIONAL_FIXED or d.weekday() == 6:
         return "sunday_holiday"
-    return "saturday" if d.dayofweek == 5 else "workday"
+    return "saturday" if d.weekday() == 5 else "workday"
 
 
 def map_calendar(target_days, target_types, source_days):
@@ -415,14 +415,17 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     print("5/5 writing files", flush=True)
     stamps = pd.date_range(f"{year}-01-01", periods=len(days) * 24, freq="h")
     ts = stamps.strftime("%Y-%m-%d %H:%M")
-    adj.insert(0, "timestamp_local", ts)
+    adj = pd.concat([pd.DataFrame({"timestamp_local": ts}), adj], axis=1)
     adj.to_csv(out / "members_hourly_kwh.csv", index=False, float_format="%.4f")
     info["kwh_year_adjusted"] = [round(float(adj[m].sum()), 1) for m in info.member_id]
     info.to_csv(out / "members.csv", index=False)
     prof = {"timestamp_local": ts}
     for t, g in info.groupby("btype"):
         ids = g.member_id.tolist()
-        prof[t] = (adj[ids] / adj[ids].sum()).mean(axis=1).values   # mean of members, each 1 kWh/yr
+        # mean of members, each scaled to 1 kWh/yr: a TYPICAL member of this type. Because small and
+        # big members weigh the same here, its band split can differ a little from the group's fitted
+        # (kWh-weighted) split in report.json; e.g. 2025 city households 14.8/24.8/31.4/29.1% vs 16.4/25.3/29.9/28.4%.
+        prof[t] = (adj[ids] / adj[ids].sum()).mean(axis=1).values
     pd.DataFrame(prof).to_csv(out / "profiles_per_1kwh_year.csv", index=False, float_format="%.8f")
     pd.DataFrame({"timestamp_local": ts, **group_cols}).to_csv(out / "barcelona_area_hourly_kwh.csv", index=False, float_format="%.1f")
     report["target_days_not_ok"] = tg[tg.status != "ok"][["date", "group", "status"]].astype(str).to_dict("records")

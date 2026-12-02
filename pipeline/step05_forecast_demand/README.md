@@ -101,6 +101,31 @@ So: (1) we join Serveis + Indústria + No especificat into one "non-homes" group
 Default input is `data\goiener\imp-post` (the most recent, post-COVID set). If any member's data ends before 1 June 2021 the script prints a WARNING.
 5. **Size.** Each member keeps about its own yearly kWh (the fit spreads it differently over the year). The file `barcelona_area_hourly_kwh.csv` scales the group sums to Barcelona's real kWh.
 
+### Result of the first real run (2 Dec 2026, Breno's laptop, `imp-post`)
+
+470 members: 200 households and 30 each of education, health/social, hospitality, industry, office, other, public administration, retail, transport/storage. Every member's source year is between 31 May 2021 and 5 June 2022 (post-COVID, 2.0TD tariff). Each group matches Barcelona exactly per day and band (largest error about 1e-18), with smooth factor curves on all 365 days.
+
+Share of the year's kWh per band, 00-06 / 06-12 / 12-18 / 18-24 (city run, `report.json`):
+
+| Group | Barcelona 2025 | GoiEner before | After the fit |
+|---|---|---|---|
+| Homes | 16.4 / 25.3 / 29.9 / 28.4 | 19.8 / 22.9 / 26.6 / 30.7 | = Barcelona |
+| Non-homes | 17.8 / 27.2 / 30.3 / 24.8 | 19.0 / 26.9 / 31.3 / 22.7 | = Barcelona |
+
+Month shares of homes, Jan to Dec, %: Barcelona 9.8, 8.2, 8.8, 6.7, 6.9, 8.9, 9.7, 8.1, 7.3, 7.1, 7.9, 10.8 vs GoiEner before 10.6, 8.8, 8.7, 8.0, 7.5, 7.3, 7.4, 6.8, 7.5, 8.0, 9.4, 10.1. Barcelona homes have a second peak in June-July (air conditioning) that the Basque meters do not have.
+
+Barcelona kWh in 2025 (Dec filled): homes 2,226,744,196, non-homes 3,915,761,125 (city). Days replaced or filled: homes 58 (31 December + 27 single days, incl. 7-20 Aug and the 28 Apr blackout), non-homes 37 (31 December + 6). December = December 2024 x 1.133 (homes) and x 1.027 (non-homes), the Nov 2025 / Nov 2024 change. The Poblenou run (08005 + 08018) gives almost the same band shares (homes 16.4 / 25.9 / 29.8 / 28.0).
+
+Before / after for the profiles used by CEP9, compared with Sindhuja's `datasets/synthetic/cep9_goiener/hourly_typology_templates.csv` (made from our old `imp-in` tables, 1-2 h clock shift, no Barcelona fit):
+
+| Profile | Bands 00-06/06-12/12-18/18-24, Sindhuja's (old) | Bands, new | January / July share, old | January / July share, new |
+|---|---|---|---|---|
+| Household | 22.8 / 18.3 / 29.3 / 29.5 | 14.8 / 24.8 / 31.4 / 29.1 | 10.0 / 7.0 | 9.0 / 10.1 |
+| Education | 15.9 / 21.7 / 36.4 / 26.0 | 12.7 / 27.9 / 33.9 / 25.4 | 14.0 / 3.7 | 10.5 / 6.5 |
+| Office | 18.3 / 21.0 / 34.5 / 26.2 | 15.7 / 28.9 / 31.4 / 23.9 | 11.5 / 6.9 | 8.8 / 10.0 |
+
+Note: a type's profile is the mean of its members, each scaled to 1 kWh a year (a typical member), so its band split can differ a little from the group's kWh-weighted split above.
+
 ### Output files (in `--out`)
 
 | File | What it holds |
