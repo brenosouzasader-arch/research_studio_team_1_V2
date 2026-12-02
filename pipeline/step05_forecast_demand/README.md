@@ -175,3 +175,19 @@ Poblenou-only version (weaker, see the coverage problem above):
 ```
 python -m step05_forecast_demand.barcelona_pseudo_demand --metadata data\goiener\metadata.csv --series-dir data\goiener\imp-post --out data\pseudo_demand_poblenou_2025 --postal 08005 08018
 ```
+
+### Files in the team data contract (`--export-contract`, added 2 Dec 2026)
+
+The group repo's `docs/DEMAND_DATA_CONTRACT.md` (Breno-Pipeline, 55d0a39) sets one long CSV format that steps 04 and 07 read with `--dataset`. `--export-contract` turns `profiles_per_1kwh_year.csv` × a sourced yearly kWh into that format, so our dataset drops in the same way as a teammate's.
+
+- Columns: `building_id, scenario, timestamp_utc, demand_kwh, data_origin, energy_sharing_eligible, source_typology, hypothetical, training_eligible`. `data_origin` = `SYNTHETIC_GOIENER_BCN2025_FIT`, `hypothetical` = true, `training_eligible` = false (it must never be used to train a model, since it is already a model output).
+- **Time:** the profiles are 8,760 hours of local clock time with 24 hours every day. The export moves them to UTC (`2024-12-31T23:00Z` … `2025-12-31T22:00Z`). On 30 Mar the 02:00 local hour does not exist, so its kWh is added to the 03:00 hour; on 26 Oct the 02:00 hour happens twice, so its kWh is split over both. The yearly kWh does not change.
+- **ASSUMPTION:** `energy_sharing_eligible` = true for every building, because these are estimates made for planning sharing. Change it if a teammate decides otherwise.
+- **The yearly kWh is not in the profile.** It comes from the cases CSV, one row per building and scenario with `source_url` and `derivation_note`; both are copied into `<out>.provenance.json`. If the cases CSV has no `scenario` column, each row becomes low / base / high = 0.75 / 1 / 1.25 × the kWh.
+- Inputs used: `examples\a160_demand_cases.csv` (A160 and its three neighbours; low / base / high kWh are the sourced values from Sindhuja's `rooftops_repowered_v2` provenance, references R13–R18, not 0.75 / 1.25) and `examples\cep9_demand_cases.csv` (CEP9 members, base kWh from `cep9_size_cases_input.csv`).
+- Check by hand: each building and scenario has 8,760 rows, `demand_kwh` sums to its `yearly_kwh` in the cases CSV, and the highest hour is under 5 × the average hour (A160 base: 865,279 kWh, highest hour 296 kWh = 3.0 ×).
+
+```
+python -m step05_forecast_demand.barcelona_pseudo_demand --out examples\pseudo_demand_bcn_2025 --export-contract examples\a160_demand_cases.csv examples\pseudo_demand_bcn_2025\a160_hourly_demand_scenarios.csv
+python -m step05_forecast_demand.barcelona_pseudo_demand --out examples\pseudo_demand_bcn_2025 --export-contract examples\cep9_demand_cases.csv examples\pseudo_demand_bcn_2025\cep9_hourly_demand_scenarios.csv
+```

@@ -515,6 +515,71 @@ def size_cases(profiles_csv, members_csv, out_csv, factors=(("low", 0.75), ("bas
     return df
 
 
+# ---------------------------------------------------------------- export in the team's demand data contract
+DATA_ORIGIN = "SYNTHETIC_GOIENER_BCN2025_FIT"
+
+
+def nominal_to_utc(values, year=2025):
+    """8,760 values on the nominal local clock (every day 24 h) -> 8,760 values on UTC hour starts.
+    The clock-change hours are handled so no kWh is lost: the local 02:00 that does not exist in
+    spring is added to 03:00; the local 02:00 that happens twice in autumn is split in half."""
+    nominal = pd.date_range(f"{year}-01-01", periods=len(values), freq="h")
+    utc = pd.date_range(pd.Timestamp(f"{year}-01-01", tz="Europe/Madrid").tz_convert("UTC"), periods=len(values), freq="h")
+    pos = pd.Index(nominal).get_indexer(utc.tz_convert("Europe/Madrid").tz_localize(None))
+    v = np.asarray(values, dtype=float).copy()
+    hit = np.bincount(pos, minlength=len(v))
+    for i in np.where(hit == 0)[0]:          # spring: no UTC hour shows this local hour
+        v[i + 1] += v[i]
+    out = v[pos] / hit[pos]                  # autumn: the doubled local hour is split
+    return utc, out
+
+
+def export_contract(profiles_csv, cases_csv, out_csv, sharing_eligible=True):
+    """Write hourly kWh per building and scenario in the long format of the team's demand data
+    contract (breno_pipeline docs/DEMAND_DATA_CONTRACT.md): building_id, scenario, timestamp_utc,
+    demand_kwh, data_origin, energy_sharing_eligible, source_typology, hypothetical,
+    training_eligible; plus a provenance JSON next to it.
+    cases_csv columns: building_id, profile_type, yearly_kwh, source_url, derivation_note, and
+    either a `scenario` column (one row per scenario) or none (then low/base/high = 0.75/1/1.25 x).
+    ASSUMPTION: energy_sharing_eligible = true by default, because these profiles are fitted to
+    Barcelona 2025 and are what the pipeline would otherwise estimate more crudely; data_origin
+    says they are synthetic, so every result shows it."""
+    prof = pd.read_csv(profiles_csv)
+    cases = pd.read_csv(cases_csv)
+    if "scenario" not in cases:
+        cases = pd.concat([cases.assign(scenario=n, yearly_kwh=cases.yearly_kwh * f,
+                                        derivation_note=cases.get("derivation_note", "").astype(str) + f"; {n} = {f} x base (size sensitivity, ASSUMPTION)")
+                           for n, f in (("low", 0.75), ("base", 1.0), ("high", 1.25))], ignore_index=True)
+    year = int(str(prof.timestamp_local.iloc[0])[:4])
+    parts, prov = [], []
+    for _, c in cases.iterrows():
+        if c.profile_type not in prof:
+            raise SystemExit(f"{c.building_id}: no '{c.profile_type}' profile; have {list(prof.columns[1:])}")
+        utc, v = nominal_to_utc(prof[c.profile_type].values * c.yearly_kwh, year)
+        parts.append(pd.DataFrame({
+            "building_id": c.building_id, "scenario": c.scenario,
+            "timestamp_utc": utc.strftime("%Y-%m-%dT%H:%MZ"), "demand_kwh": np.round(v, 4),
+            "data_origin": DATA_ORIGIN, "energy_sharing_eligible": str(bool(sharing_eligible)).lower(),
+            "source_typology": c.profile_type, "hypothetical": "true", "training_eligible": "false"}))
+        prov.append({"building_id": c.building_id, "scenario": c.scenario, "annual_electricity_target_kwh": float(c.yearly_kwh),
+                     "kwh_in_file": round(float(v.sum()), 1), "profile_type": c.profile_type,
+                     "benchmark_source_urls": c.get("source_url", ""), "derivation_note": c.get("derivation_note", "")})
+    df = pd.concat(parts, ignore_index=True)
+    df.to_csv(out_csv, index=False)
+    meta = {"description": "Barcelona-fitted GoiEner hourly profiles (step05 barcelona_pseudo_demand.py) x sourced yearly kWh; "
+                           "synthetic, not site measurements",
+            "profiles": str(profiles_csv), "data_origin": DATA_ORIGIN,
+            "method": "profiles_per_1kwh_year.csv: 463 GoiEner meters (imp-post, Jun 2021-Jun 2022) moved onto the 2025 calendar and fitted per "
+                      "day and 6-hour band to Open Data BCN 2025 (homes / non-homes). Hourly kWh = profile x yearly kWh. Nominal local clock "
+                      "converted to UTC: the missing spring 02:00 is added to 03:00, the doubled autumn 02:00 is split in half.",
+            "calendar": f"{year}, timestamp_utc = hour start in UTC; December {year} filled from December {year - 1} (Open Data BCN ends 30 Nov)",
+            "energy_sharing_eligible": bool(sharing_eligible), "hypothetical": True, "training_eligible": False,
+            "annual_assumptions": prov, "rows": len(df)}
+    Path(out_csv).with_suffix(".provenance.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+    print(f"{len(cases)} building-scenarios, {len(df)} rows -> {out_csv}")
+    return df
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--metadata", default="data/goiener/metadata.csv")
@@ -529,7 +594,12 @@ if __name__ == "__main__":
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--size-cases", nargs=2, metavar=("MEMBERS_CSV", "OUT_CSV"),
                     help="only make low/base/high hourly kWh from an earlier run's profiles in --out")
+    ap.add_argument("--export-contract", nargs=2, metavar=("CASES_CSV", "OUT_CSV"),
+                    help="only write hourly kWh in the team's demand data contract format from an earlier run's profiles in --out")
     a = ap.parse_args()
+    if a.export_contract:
+        export_contract(Path(a.out) / "profiles_per_1kwh_year.csv", a.export_contract[0], a.export_contract[1])
+        raise SystemExit(0)
     if a.size_cases:
         size_cases(Path(a.out) / "profiles_per_1kwh_year.csv", a.size_cases[0], a.size_cases[1])
         raise SystemExit(0)

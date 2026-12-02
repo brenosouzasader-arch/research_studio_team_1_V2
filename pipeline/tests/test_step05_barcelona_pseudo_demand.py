@@ -133,3 +133,21 @@ def test_unusable_members():
     lamp = pd.DataFrame(np.full((365, 24), 0.01))
     lamp.iloc[:, list(range(0, 8)) + list(range(18, 24))] = 2.0
     assert bp.unusable(lamp, "public_admin") == "night-only meter"
+
+
+def test_nominal_to_utc_keeps_kwh_and_clock_changes():
+    v = np.ones(8760)
+    utc, out = bp.nominal_to_utc(v, 2025)
+    assert len(out) == 8760 and out.sum() == pytest.approx(8760)
+    assert str(utc[0]) == "2024-12-31 23:00:00+00:00" and str(utc[-1]) == "2025-12-31 22:00:00+00:00"
+    assert out.max() == pytest.approx(2.0) and out.min() == pytest.approx(0.5)   # spring hour moved, autumn hour split
+
+
+def test_export_contract(tmp_path):
+    ts = pd.date_range("2025-01-01", periods=8760, freq="h").strftime("%Y-%m-%d %H:%M")
+    pd.DataFrame({"timestamp_local": ts, "office": np.full(8760, 1 / 8760)}).to_csv(tmp_path / "p.csv", index=False)
+    pd.DataFrame([{"building_id": "A160", "profile_type": "office", "yearly_kwh": 1000, "source_url": "x", "derivation_note": "y"}]).to_csv(tmp_path / "c.csv", index=False)
+    df = bp.export_contract(tmp_path / "p.csv", tmp_path / "c.csv", tmp_path / "o.csv")
+    assert set(df.scenario) == {"low", "base", "high"} and len(df) == 3 * 8760
+    assert df[df.scenario == "high"].demand_kwh.sum() == pytest.approx(1250, rel=1e-3)
+    assert (tmp_path / "o.provenance.json").exists() and df.timestamp_utc.iloc[0] == "2024-12-31T23:00Z"
