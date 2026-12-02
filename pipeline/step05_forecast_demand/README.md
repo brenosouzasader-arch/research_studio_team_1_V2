@@ -134,6 +134,12 @@ tar -xf data\goiener\imp-post.tzst -C data\goiener\imp-post
 python -m step05_forecast_demand.barcelona_pseudo_demand --out data\pseudo_demand_bcn_2025
 ```
 
+CEP9 members with low / base / high sizes (0.75 / 1 / 1.25 x the yearly kWh in `examples\cep9_size_cases_input.csv`, a size sensitivity, not a statistical range):
+
+```
+python -m step05_forecast_demand.barcelona_pseudo_demand --out data\pseudo_demand_bcn_2025 --size-cases examples\cep9_size_cases_input.csv data\pseudo_demand_bcn_2025\cep9_size_cases_hourly_kwh.csv
+```
+
 Poblenou-only version (weaker, see the coverage problem above):
 
 ```

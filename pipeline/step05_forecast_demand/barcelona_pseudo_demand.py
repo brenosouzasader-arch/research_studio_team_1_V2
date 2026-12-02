@@ -442,6 +442,24 @@ def print_summary(rep):
               f" Barcelona days replaced or filled: {r['days_replaced_or_filled']}")
 
 
+def size_cases(profiles_csv, members_csv, out_csv, factors=(("low", 0.75), ("base", 1.0), ("high", 1.25))):
+    """Hourly kWh per building and size case = Barcelona-adjusted profile (1 kWh/yr) x yearly kWh x factor.
+    ASSUMPTION: low/high = 0.75/1.25 x the yearly kWh, a size sensitivity, not a statistical range
+    (same convention as Sindhuja's cep9_goiener package). The hourly shape is the same in all cases."""
+    prof = pd.read_csv(profiles_csv)
+    mem = pd.read_csv(members_csv)
+    cols = {"timestamp_local": prof.timestamp_local}
+    for _, m in mem.iterrows():
+        if m.profile_type not in prof:
+            raise SystemExit(f"{m.building_id}: no '{m.profile_type}' column in {profiles_csv}; have {list(prof.columns[1:])}")
+        for name, f in factors:
+            cols[f"{m.building_id}_{name}"] = prof[m.profile_type] * m.yearly_kwh * f
+    df = pd.DataFrame(cols)
+    df.to_csv(out_csv, index=False, float_format="%.3f")
+    print(f"{len(mem)} buildings x {len(factors)} size cases -> {out_csv}")
+    return df
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--metadata", default="data/goiener/metadata.csv")
@@ -454,7 +472,12 @@ if __name__ == "__main__":
     ap.add_argument("--households", type=int, default=200)
     ap.add_argument("--bcn-csv", nargs="+", help="use downloaded Open Data BCN csv files instead (names must contain the year)")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--size-cases", nargs=2, metavar=("MEMBERS_CSV", "OUT_CSV"),
+                    help="only make low/base/high hourly kWh from an earlier run's profiles in --out")
     a = ap.parse_args()
+    if a.size_cases:
+        size_cases(Path(a.out) / "profiles_per_1kwh_year.csv", a.size_cases[0], a.size_cases[1])
+        raise SystemExit(0)
     texts = None
     if a.bcn_csv:
         texts = {int(re.search(r"(20\d\d)", Path(p).name).group(1)): Path(p).read_text(encoding="utf-8-sig") for p in a.bcn_csv}

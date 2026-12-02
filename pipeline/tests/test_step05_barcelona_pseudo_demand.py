@@ -102,3 +102,12 @@ def test_run_end_to_end(goiener, tmp_path):
     area = pd.read_csv(tmp_path / "out" / "barcelona_area_hourly_kwh.csv")
     tg = pd.read_csv(tmp_path / "out" / "barcelona_daily_targets.csv")
     assert area.home_barcelona_kwh.sum() == pytest.approx(tg[tg.group == "home"].total.sum(), rel=1e-6)
+
+
+def test_size_cases(tmp_path):
+    prof = pd.DataFrame({"timestamp_local": ["2025-01-01 00:00", "2025-01-01 01:00"], "education": [0.4, 0.6]})
+    prof.to_csv(tmp_path / "p.csv", index=False)
+    pd.DataFrame([{"building_id": "school", "profile_type": "education", "yearly_kwh": 1000}]).to_csv(tmp_path / "m.csv", index=False)
+    df = bp.size_cases(tmp_path / "p.csv", tmp_path / "m.csv", tmp_path / "o.csv")
+    assert df.school_base.sum() == pytest.approx(1000) and df.school_low.sum() == pytest.approx(750)
+    assert df.school_high.iloc[1] == pytest.approx(0.6 * 1250)
