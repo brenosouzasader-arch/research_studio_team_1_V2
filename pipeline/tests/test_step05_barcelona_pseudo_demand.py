@@ -119,3 +119,17 @@ def test_cap_spikes():
     capped, n, removed = bp.cap_spikes(mat)
     assert n == 1 and capped.values.max() == pytest.approx(2.0) and removed == pytest.approx(48.0)
     assert bp.cap_spikes(pd.DataFrame(np.ones((365, 24))))[1] == 0
+
+
+def test_unusable_members():
+    ok = pd.DataFrame(np.full((365, 24), 0.5))
+    assert bp.unusable(ok, "household") is None and bp.unusable(ok, "office") is None
+    empty = pd.DataFrame(np.zeros((365, 24)))
+    empty.iloc[10, 10] = 1.5
+    assert bp.unusable(empty, "office") == "too little use"
+    sparse = pd.DataFrame(np.zeros((365, 24)))
+    sparse.iloc[:, 20] = 50.0
+    assert bp.unusable(sparse, "office") == "too few hours with use"
+    lamp = pd.DataFrame(np.full((365, 24), 0.01))
+    lamp.iloc[:, list(range(0, 8)) + list(range(18, 24))] = 2.0
+    assert bp.unusable(lamp, "public_admin") == "night-only meter"

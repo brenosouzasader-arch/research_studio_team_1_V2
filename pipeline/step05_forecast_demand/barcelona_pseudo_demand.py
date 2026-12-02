@@ -83,6 +83,9 @@ BAD_LOW, BAD_HIGH, WINDOW_DAYS = 0.70, 1.40, 28
 FACTOR_MIN, FACTOR_MAX = 0.2, 5.0
 DEFAULT_PER_TYPE = {"household": 200}
 SPIKE_FACTOR = 2.0   # see cap_spikes
+MIN_KWH = {"household": 300.0, "other": 1000.0}   # see unusable
+MIN_HOURS_WITH_USE = 0.8
+MIN_MIDDAY_SHARE = 0.10
 POST_COVID_FROM = "2021-06-01"   # GoiEner imp-in ends 30 May 2021; imp-post is after   # every other type: --members-per-type
 
 
@@ -237,6 +240,25 @@ def last_year_days(s):
     return mat.reindex(columns=range(24))
 
 
+def unusable(mat, btype):
+    """Why a member's year can't be used, or None. ASSUMPTIONS, added after the first real run:
+    - too little use: under MIN_KWH[household] / MIN_KWH[other] kWh a year (empty or nearly empty
+      meters: one had 1.52 kWh in a single hour, which became 3% of the office profile's year once
+      scaled to 1 kWh);
+    - too few hours with use: under MIN_HOURS_WITH_USE of the hours above 0;
+    - not a building: non-homes with under MIN_MIDDAY_SHARE of their kWh between 10:00 and 16:00
+      (night-only meters such as street lighting, which CNAE 84 public administration includes)."""
+    v = mat.values
+    kwh = float(np.nansum(v))
+    if kwh < MIN_KWH["household" if btype == "household" else "other"]:
+        return "too little use"
+    if np.mean(v > 0) < MIN_HOURS_WITH_USE:
+        return "too few hours with use"
+    if btype != "household" and np.nansum(v[:, 10:16]) / kwh < MIN_MIDDAY_SHARE:
+        return "night-only meter"
+    return None
+
+
 def cap_spikes(mat):
     """Cap one-hour meter spikes. ASSUMPTION: an hour above SPIKE_FACTOR x the member's 99.9th
     percentile hour (its ~9th highest hour of the year) is a bad reading, not real use; it is set
@@ -292,19 +314,21 @@ def pick_members(metadata, series_dir, per_type, seed=0, per_type_overrides=None
     chosen = []
     for t, g in meta.groupby("btype"):
         n = min(len(g), caps.get(t, per_type))
-        chosen.append(g.iloc[rng.permutation(len(g))[: int(n * 1.3) + 5]])   # spares for short files
+        chosen.append(g.iloc[rng.permutation(len(g))[: int(n * 2) + 10]])   # spares for short or unusable files
     return pd.concat(chosen), files, caps
 
 
 def build_members(cands, files, caps, per_type, target_days, target_types):
-    cols, info = {}, []
+    cols, info, skipped = {}, [], {}
     for t, g in cands.groupby("btype"):
         want, got = min(len(g), caps.get(t, per_type)), 0
         for _, row in g.iterrows():
             if got >= want:
                 break
             mat = last_year_days(read_local_series(files[row.user]))
-            if mat is None:
+            why = "under 330 complete days" if mat is None else unusable(mat, t)
+            if why:
+                skipped[(t, why)] = skipped.get((t, why), 0) + 1
                 continue
             kwh_raw = float(np.nansum(mat.values))
             mat, n_capped, kwh_capped = cap_spikes(mat)
@@ -318,8 +342,11 @@ def build_members(cands, files, caps, per_type, target_days, target_types):
                          "source_first_day": str(mat.index.min().date()), "source_last_day": str(mat.index.max().date()),
                          "kwh_year_source": round(kwh_raw, 1), "spike_hours_capped": n_capped,
                          "spike_kwh_removed": round(kwh_capped, 1)})
-        print(f"  {t}: {got} members", flush=True)
-    return pd.DataFrame(cols), pd.DataFrame(info)
+        left_out = {w: n for (tt, w), n in skipped.items() if tt == t}
+        print(f"  {t}: {got} members" + (f" (left out: {left_out})" if left_out else ""), flush=True)
+        if got < want:
+            print(f"  WARNING: {t} has only {got} usable members of {want} wanted")
+    return pd.DataFrame(cols), pd.DataFrame(info), {f"{t}: {w}": n for (t, w), n in skipped.items()}
 
 
 # ---------------------------------------------------------------- 4. shape fit
@@ -390,7 +417,7 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     over = {"household": households} if households else None
     cands, files, caps = pick_members(metadata, series_dir, per_type, seed, over)
     print("3/5 moving them onto the calendar", flush=True)
-    raw_m, info = build_members(cands, files, caps, per_type, days, types)
+    raw_m, info, skipped = build_members(cands, files, caps, per_type, days, types)
 
     print(f"spike cap: {int((info.spike_hours_capped > 0).sum())} of {len(info)} members had hours capped, "
           f"{int(info.spike_hours_capped.sum())} hours, {info.spike_kwh_removed.sum():,.0f} kWh "
@@ -402,6 +429,7 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     print("4/5 fitting each day to Barcelona", flush=True)
     adj = raw_m.copy()
     report = {"year": year, "postal_codes": postal or "all (city)", "members": len(info),
+              "members_left_out": skipped,
               "spike_cap": {"factor_x_p99_9": SPIKE_FACTOR, "members_capped": int((info.spike_hours_capped > 0).sum()),
                             "hours_capped": int(info.spike_hours_capped.sum()),
                             "kwh_removed": round(float(info.spike_kwh_removed.sum()), 1)},
