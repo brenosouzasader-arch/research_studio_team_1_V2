@@ -105,7 +105,7 @@ Default input is `data\goiener\imp-post` (the most recent, post-COVID set). If a
 
 ### Result of the first real run (2 Dec 2026, Breno's laptop, `imp-post`)
 
-470 members: 200 households and 30 each of education, health/social, hospitality, industry, office, other, public administration, retail, transport/storage. Every member's source year is between 31 May 2021 and 5 June 2022 (post-COVID, 2.0TD tariff). Each group matches Barcelona exactly per day and band (largest error about 1e-18), with smooth factor curves on all 365 days.
+463 members: 200 households and 30 each of education, health/social, hospitality, industry, office, other, retail, transport/storage, plus 23 public administration (the first run had 470 before empty and night-only meters were left out; the band and month numbers below did not change). Every member's source year is between 31 May 2021 and 5 June 2022 (post-COVID, 2.0TD tariff). Each group matches Barcelona exactly per day and band (largest error about 1e-18), with smooth factor curves on all 365 days.
 
 Share of the year's kWh per band, 00-06 / 06-12 / 12-18 / 18-24 (city run, `report.json`):
 
