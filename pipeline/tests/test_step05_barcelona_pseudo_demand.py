@@ -111,3 +111,11 @@ def test_size_cases(tmp_path):
     df = bp.size_cases(tmp_path / "p.csv", tmp_path / "m.csv", tmp_path / "o.csv")
     assert df.school_base.sum() == pytest.approx(1000) and df.school_low.sum() == pytest.approx(750)
     assert df.school_high.iloc[1] == pytest.approx(0.6 * 1250)
+
+
+def test_cap_spikes():
+    mat = pd.DataFrame(np.ones((365, 24)))
+    mat.iloc[100, 14] = 50.0   # one bad hour
+    capped, n, removed = bp.cap_spikes(mat)
+    assert n == 1 and capped.values.max() == pytest.approx(2.0) and removed == pytest.approx(48.0)
+    assert bp.cap_spikes(pd.DataFrame(np.ones((365, 24))))[1] == 0

@@ -82,6 +82,7 @@ BAD_LOW, BAD_HIGH, WINDOW_DAYS = 0.70, 1.40, 28
 # flat factor per band (exact, but with a small step at 06, 12, 18 h).
 FACTOR_MIN, FACTOR_MAX = 0.2, 5.0
 DEFAULT_PER_TYPE = {"household": 200}
+SPIKE_FACTOR = 2.0   # see cap_spikes
 POST_COVID_FROM = "2021-06-01"   # GoiEner imp-in ends 30 May 2021; imp-post is after   # every other type: --members-per-type
 
 
@@ -236,6 +237,20 @@ def last_year_days(s):
     return mat.reindex(columns=range(24))
 
 
+def cap_spikes(mat):
+    """Cap one-hour meter spikes. ASSUMPTION: an hour above SPIKE_FACTOR x the member's 99.9th
+    percentile hour (its ~9th highest hour of the year) is a bad reading, not real use; it is set
+    to that cap. Found on the first real run: single hours of ~10x a member's normal peak.
+    Returns (capped matrix, hours capped, kWh removed)."""
+    v = mat.values
+    cap = SPIKE_FACTOR * np.nanpercentile(v, 99.9)
+    over = v > cap
+    if cap <= 0 or not over.any():
+        return mat, 0, 0.0
+    removed = float(np.nansum(v[over] - cap))
+    return mat.clip(upper=cap), int(over.sum()), removed
+
+
 def source_day_type(d):
     d = pd.Timestamp(d)
     if d.strftime("%m-%d") in NATIONAL_FIXED or d.weekday() == 6:
@@ -291,6 +306,8 @@ def build_members(cands, files, caps, per_type, target_days, target_types):
             mat = last_year_days(read_local_series(files[row.user]))
             if mat is None:
                 continue
+            kwh_raw = float(np.nansum(mat.values))
+            mat, n_capped, kwh_capped = cap_spikes(mat)
             src = map_calendar(target_days, target_types, mat.index)
             got += 1
             mid = f"{t}_{got:03d}"
@@ -299,7 +316,8 @@ def build_members(cands, files, caps, per_type, target_days, target_types):
                          "group": "home" if t == "household" else "nonres", "cnae": row.cnae,
                          "contracted_kw": row.p1, "province": row.province,
                          "source_first_day": str(mat.index.min().date()), "source_last_day": str(mat.index.max().date()),
-                         "kwh_year_source": round(float(np.nansum(mat.values)), 1)})
+                         "kwh_year_source": round(kwh_raw, 1), "spike_hours_capped": n_capped,
+                         "spike_kwh_removed": round(kwh_capped, 1)})
         print(f"  {t}: {got} members", flush=True)
     return pd.DataFrame(cols), pd.DataFrame(info)
 
@@ -374,6 +392,9 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     print("3/5 moving them onto the calendar", flush=True)
     raw_m, info = build_members(cands, files, caps, per_type, days, types)
 
+    print(f"spike cap: {int((info.spike_hours_capped > 0).sum())} of {len(info)} members had hours capped, "
+          f"{int(info.spike_hours_capped.sum())} hours, {info.spike_kwh_removed.sum():,.0f} kWh "
+          f"({100 * info.spike_kwh_removed.sum() / info.kwh_year_source.sum():.2f}% of their kWh)")
     old = info[pd.to_datetime(info.source_last_day) < pd.Timestamp(POST_COVID_FROM)]
     if len(old):
         print(f"WARNING: {len(old)} of {len(info)} members end before {POST_COVID_FROM} (COVID or earlier data). "
@@ -381,6 +402,9 @@ def run(metadata, series_dir, out, year=2025, postal=None, per_type=30, seed=0, 
     print("4/5 fitting each day to Barcelona", flush=True)
     adj = raw_m.copy()
     report = {"year": year, "postal_codes": postal or "all (city)", "members": len(info),
+              "spike_cap": {"factor_x_p99_9": SPIKE_FACTOR, "members_capped": int((info.spike_hours_capped > 0).sum()),
+                            "hours_capped": int(info.spike_hours_capped.sum()),
+                            "kwh_removed": round(float(info.spike_kwh_removed.sum()), 1)},
               "members_per_type": info.btype.value_counts().to_dict(), "groups": {}}
     group_cols = {}
     for g in GROUPS:
