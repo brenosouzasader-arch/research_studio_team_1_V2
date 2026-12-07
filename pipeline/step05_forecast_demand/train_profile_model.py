@@ -92,10 +92,17 @@ def season(month):
 
 
 def read_series(path):
-    """One supply point's csv -> hourly kWh Series in Madrid local time."""
+    """One supply point's csv -> hourly kWh Series in Madrid local time.
+
+    GoiEner's imp-* files have NO time zone and are already Spanish local clock time (the 02:00
+    hour of the spring clock change, which does not exist locally, is 'imputed' in every file
+    we checked, 2 Dec 2026). Until then this read them as UTC, which moved every hour 1-2 h late.
+    Timestamps that carry a zone (e.g. '+00:00') are still converted to Madrid time."""
     df = pd.read_csv(path)
     t, k = pick(df.columns, "time"), pick(df.columns, "kwh")
-    idx = pd.to_datetime(df[t], utc=True).dt.tz_convert(TZ)
+    idx = pd.to_datetime(df[t], utc=None)
+    if getattr(idx.dt, "tz", None) is not None:
+        idx = idx.dt.tz_convert(TZ)
     return pd.Series(pd.to_numeric(df[k], errors="coerce").values, index=idx).dropna()
 
 

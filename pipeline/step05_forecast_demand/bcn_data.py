@@ -89,11 +89,12 @@ def learn(rows, postal=FOCUS_POSTAL):
         if not total[k]:
             continue
         per_day = {wk: sum(band[k][wk]) / max(len(days[k][wk]), 1) for wk in band[k]}
-        mean_m = sum(month[k]) / 12
+        have = [m for m in month[k] if m > 0]   # a year still in progress has empty months (set to 1.0 below)
+        mean_m = sum(have) / len(have)
         out[k] = {"band_share": {wk: [round(x / sum(v), 4) if sum(v) else 0.25 for x in v]
                                  for wk, v in band[k].items()},
                   "weekend_vs_weekday": round(per_day["weekend"] / per_day["weekday"], 3) if per_day["weekday"] else 1.0,
-                  "month_factor": [round(m / mean_m, 3) for m in month[k]]}
+                  "month_factor": [round(m / mean_m, 3) if m > 0 else 1.0 for m in month[k]]}
     return out
 
 
